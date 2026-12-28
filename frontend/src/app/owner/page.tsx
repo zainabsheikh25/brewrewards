@@ -43,7 +43,6 @@ import type {
   EngagementRunResult,
   MemberSummary,
   MessageEntry,
-  OutboxJob,
   UserSummary,
 } from "@/lib/types";
 
@@ -61,7 +60,6 @@ export default function OwnerDashboardPage() {
   const [memberFilter, setMemberFilter] = useState("all");
   const [memberSearch, setMemberSearch] = useState("");
   const [settings, setSettings] = useState<CafeDetail | null>(null);
-  const [outbox, setOutbox] = useState<OutboxJob[]>([]);
   const [messages, setMessages] = useState<MessageEntry[]>([]);
   const [staffList, setStaffList] = useState<UserSummary[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogEntry[]>([]);
@@ -79,17 +77,15 @@ export default function OwnerDashboardPage() {
     if (!user || (user.role !== "owner" && user.role !== "admin")) return;
     setLoading(true);
     try {
-      const [d, s, ob, msg, st, au] = await Promise.all([
+      const [d, s, msg, st, au] = await Promise.all([
         apiFetch<DashboardData>(`/cafes/${cafeId}/analytics`, { auth: true }),
         apiFetch<CafeDetail>(`/cafes/${cafeId}/settings`, { auth: true }),
-        apiFetch<OutboxJob[]>(`/cafes/${cafeId}/wallet-outbox`, { auth: true }),
         apiFetch<MessageEntry[]>(`/cafes/${cafeId}/messages`, { auth: true }),
         apiFetch<UserSummary[]>(`/cafes/${cafeId}/staff`, { auth: true }),
         apiFetch<AuditLogEntry[]>(`/cafes/${cafeId}/audit-logs`, { auth: true }),
       ]);
       setDashboard(d);
       setSettings(s);
-      setOutbox(ob);
       setMessages(msg);
       setStaffList(st);
       setAuditLogs(au);
@@ -135,7 +131,7 @@ export default function OwnerDashboardPage() {
           daily_stamp_limit: Number(settings.daily_stamp_limit),
           inactivity_days: Number(settings.inactivity_days),
           nearby_message: settings.nearby_message,
-          simulate_wallet_failure: settings.simulate_wallet_failure,
+          simulate_wallet_failure: false, // toggle removed, so keep it off
         }),
       });
       setSettings(updated);
@@ -325,7 +321,7 @@ export default function OwnerDashboardPage() {
             {[
               { id: "overview", label: "Overview", icon: <LayoutDashboard size={14} /> },
               { id: "members", label: "Members", icon: <Users size={14} /> },
-              { id: "rules", label: "Rules & Wallet", icon: <SlidersHorizontal size={14} /> },
+              { id: "rules", label: "Rules", icon: <SlidersHorizontal size={14} /> },
               { id: "reminders", label: "Reminders", icon: <Bell size={14} /> },
               { id: "qr", label: "QR Poster", icon: <QrCode size={14} /> },
               { id: "staff", label: "Staff", icon: <UserPlus size={14} /> },
@@ -529,9 +525,9 @@ export default function OwnerDashboardPage() {
               </div>
             )}
 
-            {/* RULES & WALLET */}
+            {/* RULES */}
             {tab === "rules" && settings && (
-              <div className="two-col" style={{ alignItems: "start" }}>
+              <div style={{ maxWidth: 640 }}>
                 <form onSubmit={saveRules} className="surface panel-pad" style={{ display: "flex", flexDirection: "column", gap: 15 }}>
                   <h2 style={{ fontSize: 18, fontWeight: 700 }}>Reward &amp; Anti-Fraud Rules</h2>
                   <div className="field">
@@ -567,57 +563,11 @@ export default function OwnerDashboardPage() {
                     <input className="input" value={settings.nearby_message} onChange={(e) => setSettings({ ...settings, nearby_message: e.target.value })} />
                   </div>
 
-                  <div className="check-row" style={{ justifyContent: "space-between", alignItems: "center" }}>
-                    <div>
-                      <strong style={{ fontSize: 13.5, display: "block" }}>Simulate Google Wallet outage (Test T5)</strong>
-                      <span style={{ fontSize: 12.5, color: "var(--ink-secondary)" }}>Forces pass updates to fail &amp; queue for retry while stamps still save.</span>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={settings.simulate_wallet_failure}
-                      className={`toggle ${settings.simulate_wallet_failure ? "on" : ""}`}
-                      onClick={() => setSettings({ ...settings, simulate_wallet_failure: !settings.simulate_wallet_failure })}
-                    />
-                  </div>
-
                   <button type="submit" className="btn btn-primary" disabled={savingRules}>
                     {savingRules ? <span className="spinner" /> : "Save Rules"}
                   </button>
                 </form>
 
-                <div className="surface panel-pad" style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-                    <div>
-                      <h2 style={{ fontSize: 18, fontWeight: 700 }}>Wallet Sync Outbox</h2>
-                      <p style={{ fontSize: 12.5, color: "var(--ink-secondary)" }}>Automatic background retries when Wallet API fails</p>
-                    </div>
-                    <button onClick={retryOutbox} className="btn btn-secondary btn-sm">
-                      <RefreshCw size={13} /> Retry Queue
-                    </button>
-                  </div>
-                  <div className="table-wrap">
-                    <table className="table">
-                      <thead>
-                        <tr><th>Operation</th><th>Status</th><th>Attempts</th><th>Error</th></tr>
-                      </thead>
-                      <tbody>
-                        {outbox.length === 0 ? (
-                          <tr><td colSpan={4} style={{ color: "var(--ink-muted)", textAlign: "center", padding: 24 }}>All wallet passes are in sync.</td></tr>
-                        ) : (
-                          outbox.slice(0, 12).map((j) => (
-                            <tr key={j.id}>
-                              <td className="mono" style={{ fontSize: 12 }}>{j.operation}</td>
-                              <td><StatusBadge value={j.status} /></td>
-                              <td className="tabular">{j.attempts}</td>
-                              <td style={{ fontSize: 12, color: "var(--ink-secondary)", maxWidth: 180 }}>{j.last_error || "—"}</td>
-                            </tr>
-                          ))
-                        )}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
               </div>
             )}
 
