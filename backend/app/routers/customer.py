@@ -20,19 +20,21 @@ router = APIRouter(prefix="/customer", tags=["Customer accounts"])
 
 
 class CustomerAccount(Base):
-    __tablename__ = "customer_accounts"
+    __tablename__ = "customer_logins"
     customer_id: Mapped[str] = mapped_column(String(36), ForeignKey("customers.id", ondelete="CASCADE"), primary_key=True)
+    username: Mapped[str] = mapped_column(String(30), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
 
 
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     phone: str
+    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
     password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):
-    phone: str
+    username: str = Field(max_length=30)
     password: str = Field(max_length=128)
 
 
@@ -74,6 +76,9 @@ def block_if_account(db: Session, phone: str) -> None:
 @router.post("/register")
 def register(data: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "register")
+    username = data.username.lower()
+    if db.scalar(select(CustomerAccount).where(CustomerAccount.username == username)) is not None:
+        raise HTTPException(409, "That username is taken. Try another one.")
     customer = _find(db, data.phone)
     if customer is None:
         customer = Customer(name=data.name.strip(), phone=normalize_phone(data.phone))
@@ -81,7 +86,7 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
         db.flush()
     elif db.get(CustomerAccount, customer.id) is not None:
         raise HTTPException(409, "An account already exists. Please log in.")
-    db.add(CustomerAccount(customer_id=customer.id, password_hash=hash_password(data.password)))
+    db.add(CustomerAccount(customer_id=customer.id, username=username, password_hash=hash_password(data.password)))
     db.commit()
     return _token(customer.id)
 
@@ -89,11 +94,10 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
 @router.post("/login")
 def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "login")
-    customer = _find(db, data.phone)
-    account = db.get(CustomerAccount, customer.id) if customer else None
+    account = db.scalar(select(CustomerAccount).where(CustomerAccount.username == data.username.strip().lower()))
     if account is None or not verify_password(data.password, account.password_hash):
-        raise HTTPException(401, "Wrong phone number or password.")
-    return _token(customer.id)
+        raise HTTPException(401, "Wrong username or password.")
+    return _token(account.customer_id)
 
 
 @router.get("/cards")
