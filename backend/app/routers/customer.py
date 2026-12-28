@@ -29,7 +29,7 @@ class CustomerAccount(Base):
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     phone: str
-    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
+    username: str | None = Field(default=None, min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
     password: str = Field(min_length=8, max_length=128)
 
 
@@ -100,7 +100,8 @@ def join_with_password(
 @router.post("/register")
 def register(data: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "register")
-    username = data.username.lower()
+    # Without a username the phone number is the login, same as the café join form.
+    username = data.username.lower() if data.username else _phone(data.phone)
     if db.scalar(select(CustomerAccount).where(CustomerAccount.username == username)) is not None:
         raise HTTPException(409, "That username is taken. Try another one.")
     customer = _find(db, data.phone)
