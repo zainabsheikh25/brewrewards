@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.database import SessionLocal, init_db
-from app.routers import admin, analytics, auth, cafes, cards, scans
+from app.routers import admin, analytics, auth, cafes, cards, customer, scans
 from app.seed import seed_demo_data
 
 settings = get_settings()
@@ -73,6 +73,7 @@ def health():
 app.include_router(auth.router)
 app.include_router(cafes.router)
 app.include_router(cards.router)
+app.include_router(customer.router)
 app.include_router(scans.router)
 app.include_router(analytics.router)
 app.include_router(admin.router)
