@@ -15,7 +15,7 @@ class MembershipRepository:
     def _apply_for_update(self, stmt):
         bind = self.db.get_bind()
         if bind is not None and bind.dialect.name != "sqlite":
-            return stmt.with_for_update()
+            return stmt.with_for_update(of=Membership)
         return stmt
 
     def get_customer_by_phone(self, phone: str) -> Customer | None:
