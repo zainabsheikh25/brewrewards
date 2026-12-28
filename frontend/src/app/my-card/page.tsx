@@ -107,7 +107,7 @@ export default function MyCardPage() {
             <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {mode === "register" && field("name", "Full name", "text")}
               {mode === "register" && field("phone", "Phone number", "tel")}
-              {field("username", "Username (letters, numbers, _ or .)", "text")}
+              {field("username", mode === "login" ? "Phone number or username" : "Username (letters, numbers, _ or .)", "text")}
               {field("password", "Password (at least 8 characters)", "password")}
               <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
                 {mode === "login" ? "Log in" : "Create account"}
