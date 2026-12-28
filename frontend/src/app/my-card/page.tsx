@@ -27,7 +27,7 @@ export default function MyCardPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [me, setMe] = useState<{ name: string; cafes: Cafe[] } | null>(null);
-  const [form, setForm] = useState({ name: "", phone: "", password: "" });
+  const [form, setForm] = useState({ name: "", phone: "", username: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -51,7 +51,7 @@ export default function MyCardPage() {
     try {
       const data = await call(`/${mode}`, { method: "POST", body: JSON.stringify(form) });
       localStorage.setItem(KEY, data.token);
-      setForm({ name: "", phone: "", password: "" });
+      setForm({ name: "", phone: "", username: "", password: "" });
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -69,7 +69,7 @@ export default function MyCardPage() {
     }
   }
 
-  const field = (key: "name" | "phone" | "password", label: string, type: string) => (
+  const field = (key: "name" | "phone" | "username" | "password", label: string, type: string) => (
     <div className="field">
       <label className="label" htmlFor={key}>{label}</label>
       <input id={key} className="input" type={type} required minLength={key === "password" ? 8 : undefined}
@@ -106,7 +106,8 @@ export default function MyCardPage() {
           ) : (
             <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {mode === "register" && field("name", "Full name", "text")}
-              {field("phone", "Phone number", "tel")}
+              {mode === "register" && field("phone", "Phone number", "tel")}
+              {field("username", "Username (letters, numbers, _ or .)", "text")}
               {field("password", "Password (at least 8 characters)", "password")}
               <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
                 {mode === "login" ? "Log in" : "Create account"}
