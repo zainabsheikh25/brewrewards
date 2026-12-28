@@ -49,7 +49,8 @@ export default function MyCardPage() {
     setBusy(true);
     setError("");
     try {
-      const data = await call(`/${mode}`, { method: "POST", body: JSON.stringify(form) });
+      const body = mode === "login" ? form : { name: form.name, phone: form.phone, password: form.password };
+      const data = await call(`/${mode}`, { method: "POST", body: JSON.stringify(body) });
       localStorage.setItem(KEY, data.token);
       setForm({ name: "", phone: "", username: "", password: "" });
       await load();
@@ -107,7 +108,7 @@ export default function MyCardPage() {
             <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {mode === "register" && field("name", "Full name", "text")}
               {mode === "register" && field("phone", "Phone number", "tel")}
-              {field("username", mode === "login" ? "Phone number or username" : "Username (letters, numbers, _ or .)", "text")}
+              {mode === "login" && field("username", "Phone number", "text")}
               {field("password", "Password (at least 8 characters)", "password")}
               <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
                 {mode === "login" ? "Log in" : "Create account"}
