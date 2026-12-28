@@ -16,21 +16,21 @@ from app.repositories.audit_repo import AuditRepository
 from app.repositories.cafe_repo import CafeRepository
 from app.repositories.staff_repo import StaffRepository
 from app.repositories.wallet_outbox_repo import WalletOutboxRepository
-from app.routers.customer import block_if_account
+from app.routers.customer import join_with_password
 from app.schemas import (
     CafeDetailResponse,
     CafePublicResponse,
     CafeRulesUpdate,
     CardResponse,
-    JoinCafeRequest,
     MemberSummary,
+    PublicJoinRequest,
     StaffCreateRequest,
     StaffUpdateRequest,
     UserSummary,
 )
 from app.services.analytics_service import AnalyticsService
 from app.services.auth_service import AuthService
-from app.services.loyalty_service import LoyaltyService, compute_membership_status
+from app.services.loyalty_service import compute_membership_status
 from app.services.wallet_service import WalletService
 
 settings = get_settings()
@@ -83,13 +83,11 @@ def get_public_cafe(cafe_identifier: str, db: Session = Depends(get_db)):
 @router.post("/{cafe_identifier}/join", response_model=CardResponse)
 def join_cafe(
     cafe_identifier: str,
-    payload: JoinCafeRequest,
+    payload: PublicJoinRequest,
     request: Request,
     db: Session = Depends(get_db),
 ):
-    ip = request.client.host if request.client else None
-    block_if_account(db, payload.phone)
-    return LoyaltyService(db).join_cafe(cafe_identifier, payload, ip_address=ip)
+    return join_with_password(db, cafe_identifier, payload, request)
 
 
 @router.get("/{cafe_id}/qr")
