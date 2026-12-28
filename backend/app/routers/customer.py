@@ -11,7 +11,7 @@ from sqlalchemy.orm import Mapped, Session, mapped_column
 from app.config import get_settings
 from app.database import Base, get_db
 from app.models import Cafe, Customer, Membership
-from app.schemas import JoinCafeRequest
+from app.schemas import CardResponse, JoinCafeRequest, PublicJoinRequest
 from app.security import decode_token, hash_password, normalize_phone, rate_limiter, verify_password
 from app.services.loyalty_service import LoyaltyService
 
@@ -45,8 +45,15 @@ def _limit(request: Request, action: str) -> None:
         raise HTTPException(429, "Too many attempts. Please wait a minute.")
 
 
+def _phone(phone: str) -> str:
+    try:
+        return normalize_phone(phone)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+
+
 def _find(db: Session, phone: str) -> Customer | None:
-    return db.scalar(select(Customer).where(Customer.phone == normalize_phone(phone)))
+    return db.scalar(select(Customer).where(Customer.phone == _phone(phone)))
 
 
 def _token(customer_id: str) -> dict:
@@ -66,11 +73,28 @@ def current_customer(authorization: str = Header(default=""), db: Session = Depe
     return customer
 
 
-def block_if_account(db: Session, phone: str) -> None:
-    """A phone number with a password can no longer open cards without logging in."""
-    customer = _find(db, phone)
-    if customer is not None and db.get(CustomerAccount, customer.id) is not None:
-        raise HTTPException(409, "This number has an account. Log in from My Card.")
+def join_with_password(
+    db: Session, slug: str, data: PublicJoinRequest, request: Request
+) -> CardResponse:
+    """Join a café and set (or confirm) the customer's password. The phone number is the login."""
+    customer = _find(db, data.phone)
+    account = db.get(CustomerAccount, customer.id) if customer else None
+    if account is not None:
+        _limit(request, "join-password")
+        if not verify_password(data.password, account.password_hash):
+            raise HTTPException(401, "This number already has an account. Enter the same password as before.")
+
+    ip = request.client.host if request.client else None
+    card = LoyaltyService(db).join_cafe(slug, data, ip_address=ip)
+
+    customer = _find(db, data.phone)
+    if account is None:
+        db.add(CustomerAccount(
+            customer_id=customer.id, username=customer.phone, password_hash=hash_password(data.password)
+        ))
+        db.commit()
+    card.customer_token = _token(customer.id)["token"]
+    return card
 
 
 @router.post("/register")
@@ -81,7 +105,7 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
         raise HTTPException(409, "That username is taken. Try another one.")
     customer = _find(db, data.phone)
     if customer is None:
-        customer = Customer(name=data.name.strip(), phone=normalize_phone(data.phone))
+        customer = Customer(name=data.name.strip(), phone=_phone(data.phone))
         db.add(customer)
         db.flush()
     elif db.get(CustomerAccount, customer.id) is not None:
@@ -94,10 +118,19 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
 @router.post("/login")
 def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "login")
-    account = db.scalar(select(CustomerAccount).where(CustomerAccount.username == data.username.strip().lower()))
-    if account is None or not verify_password(data.password, account.password_hash):
-        raise HTTPException(401, "Wrong username or password.")
-    return _token(account.customer_id)
+    # Accepts either a username or the phone number used at sign-up.
+    identifier = data.username.strip().lower()
+    candidates = [db.scalar(select(CustomerAccount).where(CustomerAccount.username == identifier))]
+    try:
+        customer = db.scalar(select(Customer).where(Customer.phone == normalize_phone(identifier)))
+    except ValueError:
+        customer = None
+    if customer is not None:
+        candidates.append(db.get(CustomerAccount, customer.id))
+    for account in candidates:
+        if account is not None and verify_password(data.password, account.password_hash):
+            return _token(account.customer_id)
+    raise HTTPException(401, "Wrong phone/username or password.")
 
 
 @router.get("/cards")
