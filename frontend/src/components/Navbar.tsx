@@ -27,6 +27,9 @@ export function Navbar() {
               <QrCode size={14} /> Join Café
             </span>
           </Link>
+          <Link href="/my-card" className={`nav-link ${isActive("/my-card") || isActive("/card") ? "active" : ""}`}>
+            My Card
+          </Link>
           <Link href="/staff" className={`nav-link ${isActive("/staff") ? "active" : ""}`}>
             <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
               <ScanLine size={14} /> Scanner
