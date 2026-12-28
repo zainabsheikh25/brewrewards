@@ -2,25 +2,18 @@
 
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, ArrowRight, Coffee, ShieldCheck, Store } from "lucide-react";
+import { Lock, ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/ToastProvider";
-
-const DEMO_ACCOUNTS = [
-  { label: "Owner · Cedar & Steam", email: "owner@cedarsteam.cafe", pass: "Owner@1234", icon: <Store size={14} />, target: "/owner" },
-  { label: "Staff · Cedar & Steam", email: "staff@cedarsteam.cafe", pass: "Staff@1234", icon: <Coffee size={14} />, target: "/staff" },
-  { label: "Platform Admin", email: "admin@brewrewards.app", pass: "Admin@1234", icon: <ShieldCheck size={14} />, target: "/admin" },
-  { label: "Owner · Kumo Matcha", email: "owner@kumomatcha.cafe", pass: "Matcha@1234", icon: <Store size={14} />, target: "/owner" },
-];
 
 export default function LoginPage() {
   const router = useRouter();
   const { login } = useAuth();
   const toast = useToast();
 
-  const [email, setEmail] = useState("owner@cedarsteam.cafe");
-  const [password, setPassword] = useState("Owner@1234");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -94,30 +87,6 @@ export default function LoginPage() {
                 {busy ? <span className="spinner" /> : <>Sign in <ArrowRight size={16} /></>}
               </button>
             </form>
-
-            <div style={{ marginTop: 26, paddingTop: 20, borderTop: "1px solid var(--border-hairline)" }}>
-              <div style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-muted)", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 10 }}>
-                Quick-fill demo accounts
-              </div>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <button
-                    key={acc.email}
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    style={{ justifyContent: "flex-start", fontSize: 12.5, padding: "8px 11px" }}
-                    onClick={() => {
-                      setEmail(acc.email);
-                      setPassword(acc.pass);
-                      setError("");
-                    }}
-                  >
-                    {acc.icon}
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis" }}>{acc.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
           </div>
         </div>
       </main>
