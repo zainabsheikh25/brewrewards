@@ -154,6 +154,7 @@ def test_join_dedupe_returns_existing_card(client):
         "/cafes/cedar-and-steam/join",
         json={
             "name": "Leila Khan",
+            "password": "secret123",
             "phone": "+92 301 555 8899",
             "marketing_consent": True,
             "nearby_consent": False,
@@ -167,6 +168,7 @@ def test_join_dedupe_returns_existing_card(client):
         "/cafes/cedar-and-steam/join",
         json={
             "name": "Leila Khan",
+            "password": "secret123",
             "phone": "+923015558899",
             "marketing_consent": False,
         },
@@ -249,7 +251,7 @@ def test_owner_rules_recompute_status_and_admin_flow(client):
 def test_consent_opt_out_and_deletion(client):
     join = client.post(
         "/cafes/cedar-and-steam/join",
-        json={"name": "Privacy User", "phone": "+923099990000", "marketing_consent": True, "nearby_consent": True},
+        json={"name": "Privacy User", "password": "secret123", "phone": "+923099990000", "marketing_consent": True, "nearby_consent": True},
     )
     assert join.status_code == 200
     token = join.json()["card_token"]
@@ -288,3 +290,51 @@ def test_scan_confirmation_under_two_seconds(client):
     latencies.sort()
     p95 = latencies[int(len(latencies) * 0.95) - 1]
     assert p95 < 2000, f"p95 latency too high: {p95}ms"
+
+
+def test_join_password_creates_login_and_protects_card(client):
+    body = {"name": "Hina", "phone": "+923001112223", "password": "secret123"}
+    assert client.post("/cafes/cedar-and-steam/join", json={**body, "password": ""}).status_code == 422
+    assert client.post("/cafes/cedar-and-steam/join", json={**body, "phone": "abcdefgh"}).status_code == 422
+
+    first = client.post("/cafes/cedar-and-steam/join", json=body)
+    assert first.status_code == 200, first.text
+    assert first.json()["customer_token"]
+
+    wrong = client.post("/cafes/cedar-and-steam/join", json={**body, "password": "wrongpass1"})
+    assert wrong.status_code == 401
+    # same password joins a second caf\u00e9
+    assert client.post("/cafes/kumo-matcha-bar/join", json=body).status_code == 200
+
+    login = client.post("/customer/login", json={"username": "+92 300 1112223", "password": "secret123"})
+    assert login.status_code == 200, login.text
+    cards = client.get("/customer/cards", headers=_auth(login.json()["token"])).json()
+    assert sum(1 for c in cards["cafes"] if c["token"]) == 2
+    bad = client.post("/customer/login", json={"username": "+923001112223", "password": "nope12345"})
+    assert bad.status_code == 401
+
+
+def test_owner_cannot_reach_any_other_cafe_endpoint(client):
+    token = login_token(client, "owner@cedarsteam.cafe", "Owner@1234")
+    h = _auth(token)
+    other = "kumo-matcha-bar"
+    for path in ["analytics", "analytics/export", "settings", "members", "staff",
+                 "audit-logs", "wallet-outbox", "messages"]:
+        assert client.get(f"/cafes/{other}/{path}", headers=h).status_code == 403, path
+    assert client.patch(f"/cafes/{other}/rules", json={"reward": "Hacked"}, headers=h).status_code == 403
+    staff = {"name": "Intruder", "email": "x@example.com", "password": "password123"}
+    assert client.post(f"/cafes/{other}/staff", json=staff, headers=h).status_code == 403
+    for path in ["wallet-outbox/retry", "reminders/run"]:
+        assert client.post(f"/cafes/{other}/{path}", headers=h).status_code == 403, path
+    assert client.post(f"/cafes/{other}/nearby/trigger", json={}, headers=h).status_code == 403
+    assert client.get("/admin/overview", headers=h).status_code == 403
+
+
+def test_suspended_cafe_loses_existing_sessions(client):
+    res = client.post("/auth/login", json={"email": "owner@cedarsteam.cafe", "password": "Owner@1234"}).json()
+    admin = _auth(login_token(client, "admin@brewrewards.app", "Admin@1234"))
+    cafe_id = res["user"]["cafe_id"]
+    assert client.patch(f"/admin/cafes/{cafe_id}", json={"is_active": False}, headers=admin).status_code == 200
+    owner = _auth(res["access_token"])
+    assert client.get("/cafes/cedar-and-steam/analytics", headers=owner).status_code == 403
+    assert client.post("/auth/refresh", json={"refresh_token": res["refresh_token"]}).status_code == 403
