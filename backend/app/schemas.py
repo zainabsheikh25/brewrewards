@@ -76,6 +76,11 @@ class JoinCafeRequest(BaseModel):
         return f"{m:02d}-{d:02d}"
 
 
+class PublicJoinRequest(JoinCafeRequest):
+    """Counter QR sign-up: the password creates the customer's login."""
+    password: str = Field(min_length=8, max_length=128)
+
+
 class CardResponse(BaseModel):
     membership_id: str
     card_token: str
@@ -106,6 +111,7 @@ class CardResponse(BaseModel):
     web_card_url: str
     wallet_mode: str
     already_member: bool = False
+    customer_token: str | None = None
 
 
 class ConsentUpdateRequest(BaseModel):
