@@ -76,6 +76,7 @@ export interface CardData {
   save_to_wallet_url: string;
   web_card_url: string;
   wallet_mode: string;
+  customer_token?: string | null;
   already_member: boolean;
 }
 
