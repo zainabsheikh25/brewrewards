@@ -158,6 +158,8 @@ class AuthService:
         staff = self.staff_repo.get_by_id(payload.get("sub", ""))
         if staff is None or not staff.is_active:
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account unavailable.")
+        if staff.role != StaffRole.admin and staff.cafe is not None and not staff.cafe.is_active:
+            raise HTTPException(status_code=403, detail="This café account is currently suspended.")
 
         access_token, expires_in = create_access_token(
             staff_id=staff.id,
