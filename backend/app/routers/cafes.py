@@ -16,6 +16,7 @@ from app.repositories.audit_repo import AuditRepository
 from app.repositories.cafe_repo import CafeRepository
 from app.repositories.staff_repo import StaffRepository
 from app.repositories.wallet_outbox_repo import WalletOutboxRepository
+from app.routers.customer import block_if_account
 from app.schemas import (
     CafeDetailResponse,
     CafePublicResponse,
@@ -87,6 +88,7 @@ def join_cafe(
     db: Session = Depends(get_db),
 ):
     ip = request.client.host if request.client else None
+    block_if_account(db, payload.phone)
     return LoyaltyService(db).join_cafe(cafe_identifier, payload, ip_address=ip)
 
 
