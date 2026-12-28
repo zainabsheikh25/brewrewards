@@ -24,6 +24,7 @@ export default function JoinCafePage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [nearbyConsent, setNearbyConsent] = useState(false);
 
@@ -49,10 +50,12 @@ export default function JoinCafePage() {
           name: name.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
+          password,
           marketing_consent: marketingConsent,
           nearby_consent: nearbyConsent,
         }),
       });
+      if (card.customer_token) localStorage.setItem("br_customer_token", card.customer_token);
       if (card.already_member) {
         toast.push("Welcome back! Opening your existing loyalty card.", "info");
       } else {
@@ -121,7 +124,7 @@ export default function JoinCafePage() {
             <div className="surface panel-pad-lg">
               <h2 style={{ fontSize: 22, fontWeight: 700 }}>Get your digital stamp card</h2>
               <p style={{ fontSize: 13.5, color: "var(--ink-secondary)", marginTop: 4 }}>
-                Already a member? Enter the same phone number and we&apos;ll reopen your card.
+                Already a member? Enter the same phone number and password to reopen your card.
               </p>
 
               {error && (
@@ -165,6 +168,21 @@ export default function JoinCafePage() {
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="label" htmlFor="join-password">Password (at least 8 characters)</label>
+                  <input
+                    id="join-password"
+                    className="input"
+                    type="password"
+                    minLength={8}
+                    maxLength={128}
+                    autoComplete="new-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    required
                   />
                 </div>
 
