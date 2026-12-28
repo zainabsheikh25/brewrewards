@@ -104,7 +104,7 @@ export default function HomePage() {
               {
                 icon: <QrCode size={20} color="#3e6254" />,
                 title: "1. Scan counter QR & join",
-                body: "Customers enter name and phone, toggle optional reminders separately, and immediately save a web or Google Wallet card.",
+                body: "Customers enter name, phone and a password, toggle optional reminders separately, and immediately save a web or Google Wallet card.",
                 href: "/join/cedar-and-steam",
                 cta: "Preview Join Flow",
               },
