@@ -27,7 +27,7 @@ export default function MyCardPage() {
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">("login");
   const [me, setMe] = useState<{ name: string; cafes: Cafe[] } | null>(null);
-  const [form, setForm] = useState({ name: "", phone: "", username: "", password: "" });
+  const [form, setForm] = useState({ name: "", phone: "", email: "", username: "", password: "" });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -49,10 +49,10 @@ export default function MyCardPage() {
     setBusy(true);
     setError("");
     try {
-      const body = mode === "login" ? form : { name: form.name, phone: form.phone, password: form.password };
+      const body = { ...form, email: form.email || undefined };
       const data = await call(`/${mode}`, { method: "POST", body: JSON.stringify(body) });
       localStorage.setItem(KEY, data.token);
-      setForm({ name: "", phone: "", username: "", password: "" });
+      setForm({ name: "", phone: "", email: "", username: "", password: "" });
       await load();
     } catch (err) {
       setError((err as Error).message);
@@ -70,10 +70,10 @@ export default function MyCardPage() {
     }
   }
 
-  const field = (key: "name" | "phone" | "username" | "password", label: string, type: string) => (
+  const field = (key: "name" | "phone" | "email" | "username" | "password", label: string, type: string) => (
     <div className="field">
       <label className="label" htmlFor={key}>{label}</label>
-      <input id={key} className="input" type={type} required minLength={key === "password" ? 8 : undefined}
+      <input id={key} className="input" type={type} required={key !== "email"} minLength={key === "password" ? 8 : undefined}
         value={form[key]} onChange={(e) => setForm({ ...form, [key]: e.target.value })} />
     </div>
   );
@@ -107,8 +107,9 @@ export default function MyCardPage() {
           ) : (
             <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
               {mode === "register" && field("name", "Full name", "text")}
-              {mode === "register" && field("phone", "Phone number", "tel")}
-              {mode === "login" && field("username", "Phone number", "text")}
+              {field("phone", "Phone number", "tel")}
+              {mode === "register" && field("email", "Email (optional)", "email")}
+              {field("username", mode === "login" ? "Username" : "Username (letters, numbers, _ or .)", "text")}
               {field("password", "Password (at least 8 characters)", "password")}
               <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={busy}>
                 {mode === "login" ? "Log in" : "Create account"}
