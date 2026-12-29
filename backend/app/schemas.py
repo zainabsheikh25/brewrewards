@@ -77,7 +77,8 @@ class JoinCafeRequest(BaseModel):
 
 
 class PublicJoinRequest(JoinCafeRequest):
-    """Counter QR sign-up: the password creates the customer's login."""
+    """Counter QR sign-up: username and password create the customer's login."""
+    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
     password: str = Field(min_length=8, max_length=128)
 
 
