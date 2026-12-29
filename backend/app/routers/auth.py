@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.deps import get_current_user
 from app.models import Staff
+from app.routers.doppel import guarded_login
 from app.schemas import LoginRequest, RefreshRequest, TokenResponse, UserSummary
 from app.services.auth_service import AuthService
 
@@ -14,8 +15,7 @@ router = APIRouter(prefix="/auth", tags=["Auth"])
 
 @router.post("/login", response_model=TokenResponse)
 def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
-    ip = request.client.host if request.client else None
-    return AuthService(db).login(payload, ip_address=ip)
+    return guarded_login(db, payload, request)
 
 
 @router.post("/refresh", response_model=TokenResponse)

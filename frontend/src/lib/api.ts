@@ -1,3 +1,5 @@
+import { decoyResponse } from "./decoy";
+
 const DEFAULT_API = "http://localhost:8000";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL || DEFAULT_API;
@@ -73,11 +75,35 @@ async function tryRefresh(): Promise<string | null> {
   return data.access_token;
 }
 
+export function isDecoy(): boolean {
+  try {
+    const part = (getAccessToken() || "").split(".")[1];
+    return JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/"))).type === "decoy";
+  } catch {
+    return false;
+  }
+}
+
 export async function apiFetch<T>(
   path: string,
   options: RequestInit & { auth?: boolean; idempotencyKey?: string } = {}
 ): Promise<T> {
   const { auth = false, idempotencyKey, headers, ...rest } = options;
+  // Trapped session: the owner board is filled with dummy data and the real API is never asked.
+  if ((auth || path === "/auth/me") && isDecoy()) {
+    if (path === "/auth/me") return getStoredUser<T>() as T;
+    const fake = decoyResponse(path, rest.method || "GET");
+    if (fake?.section) {
+      fetch(`${API_URL}/doppel/touch`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getAccessToken()}` },
+        body: JSON.stringify({ section: fake.section }),
+      }).catch(() => {});
+    }
+    if (!fake || fake.data === null) throw new ApiError(503, "Service temporarily unavailable.");
+    return fake.data as T;
+  }
+
   const h: Record<string, string> = {
     ...(headers as Record<string, string>),
   };

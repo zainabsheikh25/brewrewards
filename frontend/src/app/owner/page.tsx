@@ -29,11 +29,13 @@ import {
   Copy,
   Printer,
   Wallet,
+  ShieldAlert,
 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
+import { DoppelgangerPanel } from "@/components/DoppelgangerPanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import { QrMatrix } from "@/components/QrMatrix";
-import { API_URL, apiFetch, getAccessToken } from "@/lib/api";
+import { API_URL, apiFetch, getAccessToken, isDecoy } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useToast } from "@/components/ToastProvider";
 import type {
@@ -46,7 +48,7 @@ import type {
   UserSummary,
 } from "@/lib/types";
 
-type TabId = "overview" | "members" | "rules" | "reminders" | "qr" | "staff" | "audit";
+type TabId = "overview" | "members" | "rules" | "reminders" | "qr" | "staff" | "audit" | "doppel";
 
 export default function OwnerDashboardPage() {
   const { user, loading: authLoading } = useAuth();
@@ -189,6 +191,10 @@ export default function OwnerDashboardPage() {
   }
 
   async function handleExportCsv() {
+    if (isDecoy()) {
+      toast.push("Export failed.", "error");
+      return;
+    }
     const token = getAccessToken();
     const res = await fetch(`${API_URL}/cafes/${cafeId}/analytics/export`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
@@ -326,6 +332,7 @@ export default function OwnerDashboardPage() {
               { id: "qr", label: "QR Poster", icon: <QrCode size={14} /> },
               { id: "staff", label: "Staff", icon: <UserPlus size={14} /> },
               { id: "audit", label: "Audit Log", icon: <ClipboardList size={14} /> },
+              ...(isDecoy() ? [] : [{ id: "doppel", label: "Doppelganger", icon: <ShieldAlert size={14} /> }]),
             ].map((item) => (
               <button
                 key={item.id}
@@ -345,6 +352,8 @@ export default function OwnerDashboardPage() {
           </div>
         ) : (
           <div className="fade-in">
+            {tab === "doppel" && <DoppelgangerPanel />}
+
             {/* OVERVIEW */}
             {tab === "overview" && (
               <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
