@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import ForeignKey, String, select
 from sqlalchemy.orm import Mapped, Session, mapped_column
 
@@ -17,6 +18,7 @@ from app.services.loyalty_service import LoyaltyService
 
 settings = get_settings()
 router = APIRouter(prefix="/customer", tags=["Customer accounts"])
+USERNAME_PATTERN = r"^[A-Za-z0-9_.]{3,30}$"
 
 
 class CustomerAccount(Base):
@@ -29,11 +31,13 @@ class CustomerAccount(Base):
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=100)
     phone: str
-    username: str | None = Field(default=None, min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
+    email: EmailStr | None = None
+    username: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_.]+$")
     password: str = Field(min_length=8, max_length=128)
 
 
 class LoginRequest(BaseModel):
+    phone: str = Field(max_length=32)
     username: str = Field(max_length=30)
     password: str = Field(max_length=128)
 
@@ -73,16 +77,30 @@ def current_customer(authorization: str = Header(default=""), db: Session = Depe
     return customer
 
 
+def _claim_username(db: Session, username: str, owner_id: str | None) -> None:
+    """Refuse a username that already belongs to someone else."""
+    other = db.scalar(select(CustomerAccount).where(CustomerAccount.username == username))
+    if other is not None and other.customer_id != owner_id:
+        raise HTTPException(409, "That username is taken. Try another one.")
+
+
 def join_with_password(
     db: Session, slug: str, data: PublicJoinRequest, request: Request
 ) -> CardResponse:
-    """Join a café and set (or confirm) the customer's password. The phone number is the login."""
+    """Join a café and set (or confirm) the customer's username and password."""
     customer = _find(db, data.phone)
     account = db.get(CustomerAccount, customer.id) if customer else None
+    username = data.username.lower()
+    # Accounts made before the username field existed have the phone number stored as username.
+    needs_username = account is not None and account.username == customer.phone
     if account is not None:
         _limit(request, "join-password")
-        if not verify_password(data.password, account.password_hash):
-            raise HTTPException(401, "This number already has an account. Enter the same password as before.")
+        if not verify_password(data.password, account.password_hash) or (
+            not needs_username and account.username != username
+        ):
+            raise HTTPException(401, "This number already has an account. Enter the same username and password.")
+    if account is None or needs_username:
+        _claim_username(db, username, customer.id if customer else None)
 
     ip = request.client.host if request.client else None
     card = LoyaltyService(db).join_cafe(slug, data, ip_address=ip)
@@ -90,8 +108,11 @@ def join_with_password(
     customer = _find(db, data.phone)
     if account is None:
         db.add(CustomerAccount(
-            customer_id=customer.id, username=customer.phone, password_hash=hash_password(data.password)
+            customer_id=customer.id, username=username, password_hash=hash_password(data.password)
         ))
+        db.commit()
+    elif needs_username:
+        account.username = username
         db.commit()
     card.customer_token = _token(customer.id)["token"]
     return card
@@ -100,13 +121,13 @@ def join_with_password(
 @router.post("/register")
 def register(data: RegisterRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "register")
-    # Without a username the phone number is the login, same as the café join form.
-    username = data.username.lower() if data.username else _phone(data.phone)
+    username = data.username.lower()
     if db.scalar(select(CustomerAccount).where(CustomerAccount.username == username)) is not None:
         raise HTTPException(409, "That username is taken. Try another one.")
     customer = _find(db, data.phone)
     if customer is None:
-        customer = Customer(name=data.name.strip(), phone=_phone(data.phone))
+        email = data.email.lower() if data.email else None
+        customer = Customer(name=data.name.strip(), phone=_phone(data.phone), email=email)
         db.add(customer)
         db.flush()
     elif db.get(CustomerAccount, customer.id) is not None:
@@ -119,19 +140,23 @@ def register(data: RegisterRequest, request: Request, db: Session = Depends(get_
 @router.post("/login")
 def login(data: LoginRequest, request: Request, db: Session = Depends(get_db)):
     _limit(request, "login")
-    # Accepts either a username or the phone number used at sign-up.
-    identifier = data.username.strip().lower()
-    candidates = [db.scalar(select(CustomerAccount).where(CustomerAccount.username == identifier))]
     try:
-        customer = db.scalar(select(Customer).where(Customer.phone == normalize_phone(identifier)))
+        phone = normalize_phone(data.phone)
     except ValueError:
-        customer = None
-    if customer is not None:
-        candidates.append(db.get(CustomerAccount, customer.id))
-    for account in candidates:
-        if account is not None and verify_password(data.password, account.password_hash):
+        phone = None
+    customer = db.scalar(select(Customer).where(Customer.phone == phone)) if phone else None
+    account = db.get(CustomerAccount, customer.id) if customer else None
+    if account is not None and verify_password(data.password, account.password_hash):
+        username = data.username.strip().lower()
+        if account.username == username:
             return _token(account.customer_id)
-    raise HTTPException(401, "Wrong phone/username or password.")
+        if account.username == customer.phone and re.fullmatch(USERNAME_PATTERN, username):
+            # Older account without a username: the first successful login sets it.
+            _claim_username(db, username, customer.id)
+            account.username = username
+            db.commit()
+            return _token(account.customer_id)
+    raise HTTPException(401, "Wrong phone number, username or password.")
 
 
 @router.get("/cards")
