@@ -24,6 +24,7 @@ export default function JoinCafePage() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [marketingConsent, setMarketingConsent] = useState(false);
   const [nearbyConsent, setNearbyConsent] = useState(false);
@@ -50,6 +51,7 @@ export default function JoinCafePage() {
           name: name.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
+          username: username.trim(),
           password,
           marketing_consent: marketingConsent,
           nearby_consent: nearbyConsent,
@@ -124,7 +126,7 @@ export default function JoinCafePage() {
             <div className="surface panel-pad-lg">
               <h2 style={{ fontSize: 22, fontWeight: 700 }}>Get your digital stamp card</h2>
               <p style={{ fontSize: 13.5, color: "var(--ink-secondary)", marginTop: 4 }}>
-                Already a member? Enter the same phone number and password to reopen your card.
+                Already a member? Enter the same phone number, username and password to reopen your card.
               </p>
 
               {error && (
@@ -168,6 +170,22 @@ export default function JoinCafePage() {
                     placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="label" htmlFor="join-username">Username (letters, numbers, _ or .)</label>
+                  <input
+                    id="join-username"
+                    className="input"
+                    minLength={3}
+                    maxLength={30}
+                    pattern="[A-Za-z0-9_.]+"
+                    autoCapitalize="none"
+                    autoComplete="username"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    required
                   />
                 </div>
 
