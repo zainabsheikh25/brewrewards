@@ -154,6 +154,7 @@ def test_join_dedupe_returns_existing_card(client):
         "/cafes/cedar-and-steam/join",
         json={
             "name": "Leila Khan",
+            "username": "leila",
             "password": "secret123",
             "phone": "+92 301 555 8899",
             "marketing_consent": True,
@@ -168,6 +169,7 @@ def test_join_dedupe_returns_existing_card(client):
         "/cafes/cedar-and-steam/join",
         json={
             "name": "Leila Khan",
+            "username": "leila",
             "password": "secret123",
             "phone": "+923015558899",
             "marketing_consent": False,
@@ -251,7 +253,7 @@ def test_owner_rules_recompute_status_and_admin_flow(client):
 def test_consent_opt_out_and_deletion(client):
     join = client.post(
         "/cafes/cedar-and-steam/join",
-        json={"name": "Privacy User", "password": "secret123", "phone": "+923099990000", "marketing_consent": True, "nearby_consent": True},
+        json={"name": "Privacy User", "username": "privacy", "password": "secret123", "phone": "+923099990000", "marketing_consent": True, "nearby_consent": True},
     )
     assert join.status_code == 200
     token = join.json()["card_token"]
@@ -293,7 +295,7 @@ def test_scan_confirmation_under_two_seconds(client):
 
 
 def test_join_password_creates_login_and_protects_card(client):
-    body = {"name": "Hina", "phone": "+923001112223", "password": "secret123"}
+    body = {"name": "Hina", "phone": "+923001112223", "username": "hina", "password": "secret123"}
     assert client.post("/cafes/cedar-and-steam/join", json={**body, "password": ""}).status_code == 422
     assert client.post("/cafes/cedar-and-steam/join", json={**body, "phone": "abcdefgh"}).status_code == 422
 
@@ -306,12 +308,30 @@ def test_join_password_creates_login_and_protects_card(client):
     # same password joins a second caf\u00e9
     assert client.post("/cafes/kumo-matcha-bar/join", json=body).status_code == 200
 
-    login = client.post("/customer/login", json={"username": "+92 300 1112223", "password": "secret123"})
+    creds = {"phone": "+92 300 1112223", "username": "Hina", "password": "secret123"}
+    login = client.post("/customer/login", json=creds)
     assert login.status_code == 200, login.text
     cards = client.get("/customer/cards", headers=_auth(login.json()["token"])).json()
     assert sum(1 for c in cards["cafes"] if c["token"]) == 2
-    bad = client.post("/customer/login", json={"username": "+923001112223", "password": "nope12345"})
-    assert bad.status_code == 401
+    assert client.post("/customer/login", json={**creds, "username": "someone"}).status_code == 401
+    assert client.post("/customer/login", json={**creds, "password": "nope12345"}).status_code == 401
+    taken = {**body, "phone": "+923004445556"}
+    assert client.post("/cafes/cedar-and-steam/join", json=taken).status_code == 409
+
+
+def test_account_without_username_sets_it_on_first_login(client, test_db_session):
+    from app.routers.customer import CustomerAccount
+
+    body = {"name": "Old", "phone": "+923007770000", "username": "temp_name", "password": "secret123"}
+    assert client.post("/cafes/cedar-and-steam/join", json=body).status_code == 200
+    _, db = test_db_session
+    account = db.query(CustomerAccount).filter_by(username="temp_name").one()
+    account.username = body["phone"]
+    db.commit()
+
+    creds = {"phone": body["phone"], "username": "old_user", "password": "secret123"}
+    assert client.post("/customer/login", json=creds).status_code == 200
+    assert client.post("/customer/login", json={**creds, "username": "other"}).status_code == 401
 
 
 def test_owner_cannot_reach_any_other_cafe_endpoint(client):
